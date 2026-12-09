@@ -91,3 +91,23 @@ jobs:
       - name: 发布到 GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  notify-failure:
+    needs: [report, deploy]
+    if: always() && (needs.report.result != 'success' || needs.deploy.result != 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 推送失败告警到飞书私聊
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_UNION_ID: ${{ secrets.FEISHU_UNION_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FAILED_JOB: ${{ needs.report.result != 'success' && 'report' || needs.deploy.result != 'success' && 'deploy' || 'unknown' }}
+        run: python cloud/alert_failure.py
