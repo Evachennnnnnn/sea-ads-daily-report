@@ -2,6 +2,9 @@
 config.json
 google_config.json
 
+# 凭证速查表（本地参考，绝不入库）
+凭证速查表.txt
+
 # 日报产物
 output/
 site/
