@@ -1,0 +1,241 @@
+{
+  "access_token": "",
+  "api_version": "v27.0",
+  "timezone_offset_hours": 8,
+  "currency_symbol": "$",
+  "lookback_days": 7,
+  "request_delay_seconds": 0.4,
+  "accounts": [
+    {
+      "id": "act_2029347043928742",
+      "name": "印尼主投",
+      "country": "印尼"
+    },
+    {
+      "id": "act_140388177904524",
+      "name": "印尼Shopee CPAS",
+      "country": "印尼"
+    },
+    {
+      "id": "act_1450310825162558",
+      "name": "菲律宾",
+      "country": "菲律宾"
+    },
+    {
+      "id": "act_1157767989032403",
+      "name": "菲律宾Shopee CPAS",
+      "country": "菲律宾"
+    },
+    {
+      "id": "act_5766218663471195",
+      "name": "泰国",
+      "country": "泰国"
+    },
+    {
+      "id": "act_336374531210631",
+      "name": "越南",
+      "country": "越南"
+    },
+    {
+      "id": "act_1325490358395852",
+      "name": "马来西亚",
+      "country": "马来西亚"
+    },
+    {
+      "id": "act_752530202945424",
+      "name": "缅甸",
+      "country": "缅甸"
+    }
+  ],
+  "tiktok": {
+    "access_token": "",
+    "api_version": "v1.3",
+    "business_center_id": "7124234293924069377",
+    "request_delay_seconds": 0.4,
+    "accounts": [
+      {
+        "id": "7182844281961381889",
+        "name": "印尼",
+        "country": "印尼"
+      },
+      {
+        "id": "7182844602917994498",
+        "name": "菲律宾",
+        "country": "菲律宾"
+      },
+      {
+        "id": "7182844897341276162",
+        "name": "越南",
+        "country": "越南"
+      },
+      {
+        "id": "7239150042601242625",
+        "name": "TikTok 账户 2625",
+        "country": "菲律宾"
+      },
+      {
+        "id": "7251858426899251201",
+        "name": "TikTok 账户 1201",
+        "country": "柬埔寨"
+      },
+      {
+        "id": "7252968775174209537",
+        "name": "TikTok 账户 9537",
+        "country": "菲律宾"
+      },
+      {
+        "id": "7259964623011921921",
+        "name": "TikTok 账户 1921",
+        "country": "马来西亚"
+      },
+      {
+        "id": "7288600211709181953",
+        "name": "TikTok 账户 1953",
+        "country": "泰国"
+      },
+      {
+        "id": "7310146930376589314",
+        "name": "TikTok 账户 9314",
+        "country": "泰国"
+      },
+      {
+        "id": "7385395338011721745",
+        "name": "马来西亚 TikTok Shop",
+        "country": "马来西亚"
+      },
+      {
+        "id": "7410998230198140929",
+        "name": "印尼 TikTok Shop",
+        "country": "印尼"
+      },
+      {
+        "id": "7410998422595141633",
+        "name": "菲律宾 TikTok Shop",
+        "country": "菲律宾"
+      },
+      {
+        "id": "7416246678509928464",
+        "name": "TikTok 账户 8464",
+        "country": "菲律宾"
+      },
+      {
+        "id": "7416247763278774273",
+        "name": "TikTok 账户 4273",
+        "country": "泰国"
+      },
+      {
+        "id": "7417726387156549649",
+        "name": "马来西亚",
+        "country": "马来西亚"
+      },
+      {
+        "id": "7420338398432641025",
+        "name": "TikTok 账户 1025",
+        "country": "菲律宾"
+      },
+      {
+        "id": "7433632891176976385",
+        "name": "TikTok 账户 6385",
+        "country": "印尼"
+      },
+      {
+        "id": "7524997811818283024",
+        "name": "TikTok 账户 3024",
+        "country": "泰国"
+      },
+      {
+        "id": "7530898568962539528",
+        "name": "TikTok 账户 9528",
+        "country": "印尼"
+      }
+    ]
+  },
+  "kpi": {
+    "period": "2026-01-01 ~ 2026-12-31",
+    "spend_gate": 1340000,
+    "spend_gate_note": "消耗至少134万美金前提下考核",
+    "total_weight_note": "关键模块指标 合计60%",
+    "items": [
+      {
+        "key": "impressions_yi",
+        "name": "TECNO SEA数媒投放曝光量",
+        "weight": 6,
+        "unit": "亿次",
+        "divisor": 100000000,
+        "source": "impressions",
+        "direction": "higher",
+        "threshold": 41.97,
+        "target": 44.65,
+        "challenge": 46.44,
+        "prev": 44.63,
+        "metric": "impressions"
+      },
+      {
+        "key": "clicks_yi",
+        "name": "TECNO SEA数媒投放点击量",
+        "weight": 6,
+        "unit": "亿次",
+        "divisor": 100000000,
+        "source": "clicks",
+        "direction": "higher",
+        "threshold": 0.43,
+        "target": 0.48,
+        "challenge": 0.49,
+        "prev": 0.45,
+        "metric": "clicks"
+      },
+      {
+        "key": "ctr",
+        "name": "TECNO SEA数媒投放点击率",
+        "weight": 6,
+        "unit": "%",
+        "direction": "higher",
+        "threshold": 0.91,
+        "target": 1.07,
+        "challenge": 1.16,
+        "prev": 1.01,
+        "metric": "ctr"
+      },
+      {
+        "key": "cpm",
+        "name": "TECNO SEA数媒投放CPM",
+        "weight": 6,
+        "unit": "美金",
+        "direction": "lower",
+        "threshold": 0.32,
+        "target": 0.3,
+        "challenge": 0.29,
+        "prev": 0.34,
+        "metric": "cpm"
+      },
+      {
+        "key": "cpc",
+        "name": "TECNO SEA数媒投放CPC",
+        "weight": 6,
+        "unit": "美金",
+        "direction": "lower",
+        "threshold": 0.033,
+        "target": 0.028,
+        "challenge": 0.026,
+        "prev": 0.033,
+        "metric": "cpc"
+      }
+    ],
+    "all_channel": {
+      "as_of": "2026-11-15",
+      "source": "东南亚各国广告数据-2026（Google Sheets）",
+      "source_url": "https://docs.google.com/spreadsheets/d/1tLfiE_UV-bIxrooBSbZK1NB5pN7KE_jn_sVnSHPaaUk/edit?gid=0#gid=0",
+      "note": "全渠道（TikTok/Facebook/Google/Grab/Line 等）2026 年初至 11/15 累计；仅作基准对照，不做达成判断",
+      "totals": {
+        "spend": 3315820.93,
+        "impressions": 10596851775,
+        "views": 6385902040,
+        "clicks": 150853770,
+        "cpm": 0.31,
+        "cpv": 0.0005,
+        "cpc": 0.022,
+        "ctr": 1.42
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+# 运行时凭证配置（只由 Secrets 生成，绝不入库）
+config.json
+google_config.json
+
+# 日报产物
+output/
+site/
+site_out/
+logs/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
