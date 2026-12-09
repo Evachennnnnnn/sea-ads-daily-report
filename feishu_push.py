@@ -324,7 +324,11 @@ def send_markdown(content, chat_id=None, user_id=None, dry_run=False, as_identit
         print("错误：缺少推送目标 chat_id/user_id", file=sys.stderr)
         sys.exit(1)
     token = _tenant_token()
-    receive_type = "chat_id" if chat_id else "open_id"
+    if chat_id:
+        receive_type = "chat_id"
+    else:
+        # 按 ID 前缀自动判断：union_id(on_)、open_id(ou_)、user_id 兜底用 open_id
+        receive_type = "union_id" if receive_id.startswith("on_") else "open_id"
 
     # markdown -> post：按行拆分为 md 元素，飞书渲染与本地 --markdown 一致
     lines = content.split("\n")

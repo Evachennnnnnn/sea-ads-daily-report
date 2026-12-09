@@ -19,7 +19,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TO_USER = os.environ.get("FEISHU_OPEN_ID", "ou_af299d39379a6fa2b8315e56023b9d9c")
+TO_USER = os.environ.get("FEISHU_UNION_ID", os.environ.get("FEISHU_OPEN_ID", ""))
 GENERATE_TIMEOUT = 50 * 60   # 首次全量拉 YTD 可能较慢，放宽到 50 分钟；job 级 60 分钟兜底
 PUSH_TIMEOUT = 5 * 60
 

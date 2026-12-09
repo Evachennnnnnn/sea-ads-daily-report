@@ -68,7 +68,7 @@ jobs:
           TZ: Asia/Shanghai
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
-          FEISHU_OPEN_ID: ${{ secrets.FEISHU_OPEN_ID }}
+          FEISHU_UNION_ID: ${{ secrets.FEISHU_UNION_ID }}
         run: python daily_run.py
 
       - name: 准备 Pages 站点
