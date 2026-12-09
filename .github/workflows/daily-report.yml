@@ -18,7 +18,7 @@ concurrency:
 jobs:
   report:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: 检出仓库
         uses: actions/checkout@v4
@@ -42,6 +42,16 @@ jobs:
             output/ytd_cache.json
             output/ytd_google_cache.json
           key: ytd-cache-${{ runner.os }}
+
+      - name: 初始化 YTD 基线缓存（首次运行）
+        run: |
+          mkdir -p output
+          for f in ytd_cache.json ytd_google_cache.json; do
+            if [ ! -f "output/$f" ] && [ -f "seed/$f" ]; then
+              cp "seed/$f" "output/$f"
+              echo "已初始化基线缓存 $f"
+            fi
+          done
 
       - name: 生成运行时配置（凭证来自 Secrets）
         env:

@@ -1,0 +1,25 @@
+{
+  "2026": {
+    "last_date": "2026-12-08",
+    "summary": {
+      "spend": 178120.89557500003,
+      "impressions": 393552704.0,
+      "reach": 0.0,
+      "clicks": 1710039.0,
+      "purchases": 0.0,
+      "leads": 0.0,
+      "conv_value": 0.0,
+      "link_clicks": 0.0,
+      "video_views": 28442815.0,
+      "engagements": 41334999.0,
+      "conversations": 0.0,
+      "conversions": 332.0,
+      "ctr": 0.0,
+      "cpc": 0.0,
+      "cpm": 0.0,
+      "roas": 0.0,
+      "cpa": 0.0
+    },
+    "by_country": {}
+  }
+}
