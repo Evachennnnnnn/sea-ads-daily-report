@@ -130,7 +130,7 @@ def build_summary(data):
     return "\n".join(lines)
 
 
-SHARE_LINK = "https://sea-ad-daily-report.app.workbuddy.host/?sharecode=BWXFAWJTTK"
+SHARE_LINK = "https://evachennnnnnn.github.io/sea-ads-daily-report/"
 
 
 def build_detail(data, config=None):
