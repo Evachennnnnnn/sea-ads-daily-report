@@ -125,20 +125,20 @@ jobs:
         run: echo "${{ steps.date.outputs.report_date }}" > .report-sent-marker
 
       - name: 准备 Pages 站点
-        if: steps.decision.outputs.should_skip != 'true'
+        if: steps.decision.outputs.should_skip != 'true' && github.event.inputs.verify_no_push != 'true'
         run: |
           mkdir -p site_out
           cp site/index.html site_out/index.html
 
       - name: 上传 Pages 产物
-        if: steps.decision.outputs.should_skip != 'true'
+        if: steps.decision.outputs.should_skip != 'true' && github.event.inputs.verify_no_push != 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site_out
 
   deploy:
     needs: report
-    if: needs.report.outputs.should_skip != 'true' && needs.report.result == 'success'
+    if: needs.report.outputs.should_skip != 'true' && needs.report.result == 'success' && github.event.inputs.verify_no_push != 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
