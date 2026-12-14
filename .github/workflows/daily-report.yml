@@ -95,7 +95,6 @@ jobs:
         run: python cloud/prep_config.py
 
       - name: 生成日报并推送飞书详细版
-        id: push
         if: steps.guard.outputs.should_skip != 'true'
         env:
           TZ: Asia/Shanghai
@@ -105,12 +104,13 @@ jobs:
         run: python daily_run.py
 
       - name: 标记该报告日已推送（幂等）
-        if: steps.guard.outputs.should_skip != 'true' && steps.push.result == 'success'
+        if: steps.guard.outputs.should_skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT_DATE: ${{ steps.guard.outputs.report_date }}
         run: |
-          gh variable set LAST_REPORT_DATE --repo "$GITHUB_REPOSITORY" --body "${{ steps.guard.outputs.report_date }}"
-          echo "已标记报告日 ${{ steps.guard.outputs.report_date }} 为已推送"
+          gh variable set LAST_REPORT_DATE --repo "$GITHUB_REPOSITORY" --body "$REPORT_DATE"
+          echo "已标记报告日 $REPORT_DATE 为已推送"
 
       - name: 准备 Pages 站点
         if: steps.guard.outputs.should_skip != 'true'
