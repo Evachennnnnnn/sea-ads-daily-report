@@ -1,15 +1,22 @@
 name: 东南亚三平台广告日报（Meta + TikTok + Google）
 
-# 北京时间每天 09:00 = UTC 01:00
+# GitHub Actions 定时常在高峰期延迟十几个小时，故设多个时间点兜底：
+# 任一时间点实际运行后，用 LAST_REPORT_DATE 变量保证同一份报告只推一次。
+# report_date 按北京时间"昨日"计算，只要运行落在同一北京日即指向同一份报告。
 on:
   schedule:
-    - cron: '0 1 * * *'
+    - cron: '0 1 * * *'    # 北京 09:00 排期
+    - cron: '0 10 * * *'   # 北京 18:00 排期（提前量，抵消延迟）
+    - cron: '0 12 * * *'   # 北京 20:00 排期
+    - cron: '0 14 * * *'   # 北京 22:00 排期
+    - cron: '0 16 * * *'   # 北京 00:00 排期
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
   group: daily-report
@@ -19,22 +26,44 @@ jobs:
   report:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      report_date: ${{ steps.guard.outputs.report_date }}
+      should_skip: ${{ steps.guard.outputs.should_skip }}
     steps:
       - name: 检出仓库
         uses: actions/checkout@v4
 
+      - name: 当日幂等检查（同一报告日只推一次）
+        id: guard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DATE=$(TZ=Asia/Shanghai date -d yesterday +%Y-%m-%d)
+          echo "report_date=$DATE" >> "$GITHUB_OUTPUT"
+          LAST=$(gh variable get LAST_REPORT_DATE --repo "$GITHUB_REPOSITORY" 2>/dev/null || echo "init")
+          echo "本次统计日期=$DATE  上次已推送=$LAST"
+          if [ "$LAST" = "$DATE" ]; then
+            echo "should_skip=true" >> "$GITHUB_OUTPUT"
+            echo "[跳过] 该报告日已成功推送过，本次不重复生成/推送"
+          else
+            echo "should_skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 设置 Python
+        if: steps.guard.outputs.should_skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: pip
 
       - name: 安装依赖
+        if: steps.guard.outputs.should_skip != 'true'
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: 恢复 YTD 缓存
+        if: steps.guard.outputs.should_skip != 'true'
         id: ytd-cache
         uses: actions/cache@v4
         with:
@@ -44,6 +73,7 @@ jobs:
           key: ytd-cache-${{ runner.os }}
 
       - name: 初始化 YTD 基线缓存（首次运行）
+        if: steps.guard.outputs.should_skip != 'true'
         run: |
           mkdir -p output
           for f in ytd_cache.json ytd_google_cache.json; do
@@ -54,6 +84,7 @@ jobs:
           done
 
       - name: 生成运行时配置（凭证来自 Secrets）
+        if: steps.guard.outputs.should_skip != 'true'
         env:
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
           TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
@@ -64,6 +95,8 @@ jobs:
         run: python cloud/prep_config.py
 
       - name: 生成日报并推送飞书详细版
+        id: push
+        if: steps.guard.outputs.should_skip != 'true'
         env:
           TZ: Asia/Shanghai
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
@@ -71,18 +104,29 @@ jobs:
           FEISHU_UNION_ID: ${{ secrets.FEISHU_UNION_ID }}
         run: python daily_run.py
 
+      - name: 标记该报告日已推送（幂等）
+        if: steps.guard.outputs.should_skip != 'true' && steps.push.result == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh variable set LAST_REPORT_DATE --repo "$GITHUB_REPOSITORY" --body "${{ steps.guard.outputs.report_date }}"
+          echo "已标记报告日 ${{ steps.guard.outputs.report_date }} 为已推送"
+
       - name: 准备 Pages 站点
+        if: steps.guard.outputs.should_skip != 'true'
         run: |
           mkdir -p site_out
           cp site/index.html site_out/index.html
 
       - name: 上传 Pages 产物
+        if: steps.guard.outputs.should_skip != 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site_out
 
   deploy:
     needs: report
+    if: needs.report.outputs.should_skip != 'true' && needs.report.result == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -94,7 +138,11 @@ jobs:
 
   notify-failure:
     needs: [report, deploy]
-    if: always() && (needs.report.result != 'success' || needs.deploy.result != 'success')
+    # 正常跳过（当日已推）不算失败，不告警；仅 report/deploy 真实失败或取消才告警
+    if: >-
+      always() && needs.report.outputs.should_skip != 'true' &&
+      (needs.report.result == 'failure' || needs.report.result == 'cancelled' ||
+       needs.deploy.result == 'failure' || needs.deploy.result == 'cancelled')
     runs-on: ubuntu-latest
     steps:
       - name: 检出仓库
