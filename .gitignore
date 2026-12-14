@@ -12,6 +12,10 @@ site_out/
 logs/
 *.log
 
+# 云端守卫运行时告警正文（每次运行覆盖，不入库）
+guard_alert.md
+.gmv-alert-marker/
+
 # Python
 __pycache__/
 *.pyc

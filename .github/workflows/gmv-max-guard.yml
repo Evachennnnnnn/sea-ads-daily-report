@@ -1,0 +1,157 @@
+name: GMV Max 日预算熔断守卫（云端兜底，每30分钟）
+
+# 本地电脑关机/断网时的云端保险：按后台最新预算熔断 GMV Max 计划。
+# 熔断动作靠"只读查状态，已 DISABLE 则跳过"保证幂等，不与本地重复停投。
+# 告警用当日 cache 标记去重（提醒/熔断各一次），避免每 30 分钟刷屏。
+on:
+  schedule:
+    - cron: '*/30 * * * *'   # 每 30 分钟；UTC 时间，覆盖全天
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '验证用：true 时不发写请求、不推飞书'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gmv-max-guard
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      action: ${{ steps.run.outputs.action }}
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 计算泰国当日（用于告警去重标记）
+        id: date
+        run: echo "thai_date=$(TZ=Asia/Bangkok date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: 恢复当日告警标记
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: .gmv-alert-marker
+          key: gmv-guard-alert-${{ steps.date.outputs.thai_date }}
+
+      - name: 运行云端熔断守卫
+        id: run
+        env:
+          TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_UNION_ID: ${{ secrets.FEISHU_UNION_ID }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          set -o pipefail
+          python cloud/gmv_max_guard.py 2>&1 | tee guard.log
+          action=$(grep -o 'ACTION=[a-z_]*' guard.log | tail -1 | cut -d= -f2)
+          echo "action=${action:-unknown}" >> "$GITHUB_OUTPUT"
+
+      - name: 判断是否已告警过（同类当日只告警一次）
+        id: dedupe
+        env:
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+          ACTION: ${{ steps.run.outputs.action }}
+          MARKER: ${{ steps.date.outputs.thai_date }}
+        run: |
+          should_alert=false
+          marker=""
+          if [ "$ACTION" = "pause" ] || [ "$ACTION" = "warn" ]; then
+            marker="${MARKER}-${ACTION}"
+            if [ "$CACHE_HIT" != "true" ] || [ ! -f .gmv-alert-marker ] || ! grep -q "$marker" .gmv-alert-marker; then
+              should_alert=true
+            fi
+          fi
+          echo "should_alert=$should_alert" >> "$GITHUB_OUTPUT"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
+
+      - name: 推送告警到飞书私聊（当日同类仅一次）
+        if: steps.dedupe.outputs.should_alert == 'true'
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_UNION_ID: ${{ secrets.FEISHU_UNION_ID }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          app_id=os.environ.get("FEISHU_APP_ID",""); secret=os.environ.get("FEISHU_APP_SECRET","")
+          rid=os.environ.get("FEISHU_UNION_ID","")
+          text=open("guard_alert.md",encoding="utf-8").read()
+          if not all([app_id,secret,rid]):
+              print("缺少飞书凭证，跳过告警"); raise SystemExit(0)
+          req=urllib.request.Request("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
+              data=json.dumps({"app_id":app_id,"app_secret":secret}).encode(),
+              headers={"Content-Type":"application/json"},method="POST")
+          tok=json.loads(urllib.request.urlopen(req,timeout=30).read())["tenant_access_token"]
+          rt="union_id" if rid.startswith("on_") else "open_id"
+          payload={"receive_id":rid,"msg_type":"text","content":json.dumps({"text":text},ensure_ascii=False)}
+          req=urllib.request.Request("https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type="+rt,
+              data=json.dumps(payload,ensure_ascii=False).encode(),
+              headers={"Content-Type":"application/json","Authorization":"Bearer "+tok},method="POST")
+          urllib.request.urlopen(req,timeout=30).read()
+          print("告警已推送飞书")
+          PY
+
+      - name: 写入告警标记
+        if: steps.dedupe.outputs.should_alert == 'true'
+        env:
+          MARKER: ${{ steps.dedupe.outputs.marker }}
+        run: |
+          mkdir -p .gmv-alert-marker
+          echo "$MARKER" >> .gmv-alert-marker/guard.marker
+
+      - name: 去重说明
+        if: steps.run.outputs.action == 'pause' || steps.run.outputs.action == 'warn'
+        run: echo "本次动作 ${{ steps.run.outputs.action }}，告警去重判定=${{ steps.dedupe.outputs.should_alert }}"
+
+  notify-failure:
+    needs: guard
+    if: always() && needs.guard.result == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+      - name: 推送失败告警
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_UNION_ID: ${{ secrets.FEISHU_UNION_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          app_id=os.environ.get("FEISHU_APP_ID",""); secret=os.environ.get("FEISHU_APP_SECRET","")
+          rid=os.environ.get("FEISHU_UNION_ID",""); url=os.environ.get("RUN_URL","")
+          if not all([app_id,secret,rid]):
+              print("缺少飞书凭证，跳过失败告警"); raise SystemExit(0)
+          def token():
+              req=urllib.request.Request("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
+                  data=json.dumps({"app_id":app_id,"app_secret":secret}).encode(),
+                  headers={"Content-Type":"application/json"},method="POST")
+              return json.loads(urllib.request.urlopen(req,timeout=30).read())["tenant_access_token"]
+          rt="union_id" if rid.startswith("on_") else "open_id"
+          text="# GMV Max 云端守卫运行失败\n\n云端熔断本次未完成，本地守卫可能仍在工作。\n请查看：{}".format(url or "(无链接)")
+          payload={"receive_id":rid,"msg_type":"text","content":json.dumps({"text":text},ensure_ascii=False)}
+          req=urllib.request.Request("https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type="+rt,
+              data=json.dumps(payload,ensure_ascii=False).encode(),
+              headers={"Content-Type":"application/json","Authorization":"Bearer "+token()},method="POST")
+          urllib.request.urlopen(req,timeout=30).read()
+          print("失败告警已推送")
+          PY
