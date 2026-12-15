@@ -30,8 +30,12 @@ STORE_ID = "7495470591611865094"
 CAMPAIGN_ID = "1884521330356513"
 CAMPAIGN_LABEL = "TEST自投_Product GMV Max_AllProducts_1214"
 TZ = timezone(timedelta(hours=7))  # 泰国账户时区 UTC+7
-OVERSPEND_TOLERANCE = 0.10
-WARN_RATIO = 0.80
+# 熔断规则（用户 2026-12-15 最终确认，与本地 gmv_max_guard.py 对齐）：
+# - 花到日预算 100%：仅预警，不暂停 campaign
+# - 花到日预算 200%（即花超预算 100%）：才熔断停投
+# - 取消"预测日末超硬顶"提前熔断，预测值仅作展示参考
+PAUSE_RATIO = 2.00   # 熔断线 = 日预算 × 2
+WARN_RATIO = 0.80    # 80% 起预警一次（提前提醒），不产生停投动作
 
 
 def now_thai():
@@ -167,10 +171,10 @@ def main():
     info = campaign_info(token)
     status = info.get("operation_status")
     daily_cap = float(info.get("budget") or 0)
-    hard_ceiling = daily_cap * (1 + OVERSPEND_TOLERANCE)
+    pause_line = daily_cap * PAUSE_RATIO
     today = now_thai().strftime("%Y-%m-%d")
-    print("[计划] {} status={} 后台日预算={} 硬顶={}".format(
-        CAMPAIGN_ID, status, money(daily_cap), money(hard_ceiling)))
+    print("[计划] {} status={} 后台日预算={} 熔断线={}（花超预算100%）".format(
+        CAMPAIGN_ID, status, money(daily_cap), money(pause_line)))
 
     if status != "ENABLE":
         print("[跳过] 计划非 ENABLE（{}），不巡检（幂等：可能本地已处理）".format(status))
@@ -190,11 +194,13 @@ def main():
     print("[巡检] {} 花费={} ({:.1%}) GMV={} 订单={} ROI={:.2f} 预测日末={}".format(
         today, money(cost), spend_ratio, money(revenue), int(orders), roi, money(projected)))
 
-    pause = (cost >= daily_cap or cost >= hard_ceiling or projected > hard_ceiling)
+    # 熔断线：实际花费达到日预算×2（花超预算100%）才停投；100% 只预警不停投。
+    pause = cost >= pause_line
     warn = (not pause) and cost >= daily_cap * WARN_RATIO
 
     if pause:
-        print("[熔断] 触发：花费达 {} 或预测超硬顶 {}".format(money(daily_cap), money(hard_ceiling)))
+        print("[熔断] 触发：实际花费 {} 达到熔断线 {}（日预算×2，花超100%）".format(
+            money(cost), money(pause_line)))
         if dry:
             print("[DRY-RUN] 不停投、不告警"); print("ACTION=pause_dry")
             return 0
@@ -208,11 +214,11 @@ def main():
         if ok:
             send_alert("# GMV Max 云端守卫：已熔断停投\n\n"
                        "- 计划：{}\n- 今日花费：{} / 后台预算 {}（{:.1f}%）\n"
-                       "- 硬顶：{}；预测日末：{}\n- ROI：{:.2f}\n"
+                       "- 熔断线：{}（花超预算100%，即日预算×2）；预测日末（仅供参考）：{}\n- ROI：{:.2f}\n"
                        "- 状态：已 DISABLE，本地与云端均不再自动恢复\n"
                        "- 说明：此告警由云端发出（本地可能离线）".format(
                            CAMPAIGN_LABEL, money(cost), money(daily_cap), spend_ratio,
-                           money(hard_ceiling), money(projected), roi))
+                           money(pause_line), money(projected), roi))
         print("ACTION=pause")
         return 0 if ok else 1
 
@@ -222,11 +228,12 @@ def main():
         if dry:
             print("[DRY-RUN] 不告警"); print("ACTION=warn_dry")
             return 0
-        send_alert("# GMV Max 云端守卫：接近日预算\n\n"
+        send_alert("# GMV Max 云端守卫：接近日预算（预警，不停投）\n\n"
                    "- 计划：{}\n- 今日花费：{} / 预算 {}（{:.1f}%）\n"
-                   "- 预测日末：{}\n- 达到 {} 或预测超 {} 将自动停投。".format(
+                   "- 预测日末（仅供参考）：{}\n"
+                   "- 提示：花到日预算 100% 不会停投；实际花费达到 {}（花超预算100%）才熔断。".format(
                        CAMPAIGN_LABEL, money(cost), money(daily_cap), spend_ratio,
-                       money(projected), money(daily_cap), money(hard_ceiling)))
+                       money(projected), money(pause_line)))
         print("ACTION=warn")
         return 0
 
