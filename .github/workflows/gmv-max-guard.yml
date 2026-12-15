@@ -73,7 +73,7 @@ jobs:
         run: |
           should_alert=false
           marker=""
-          if [ "$ACTION" = "pause" ] || [ "$ACTION" = "warn" ]; then
+          if [ "$ACTION" = "pause" ] || [ "$ACTION" = "warn" ] || [ "$ACTION" = "resume" ]; then
             marker="${MARKER}-${ACTION}"
             if [ "$CACHE_HIT" != "true" ] || [ ! -f .gmv-alert-marker ] || ! grep -q "$marker" .gmv-alert-marker; then
               should_alert=true
@@ -118,7 +118,7 @@ jobs:
           echo "$MARKER" >> .gmv-alert-marker/guard.marker
 
       - name: 去重说明
-        if: steps.run.outputs.action == 'pause' || steps.run.outputs.action == 'warn'
+        if: steps.run.outputs.action == 'pause' || steps.run.outputs.action == 'warn' || steps.run.outputs.action == 'resume'
         run: echo "本次动作 ${{ steps.run.outputs.action }}，告警去重判定=${{ steps.dedupe.outputs.should_alert }}"
 
   notify-failure:

@@ -121,11 +121,24 @@ def hourly_cost(token, date_str):
 
 
 def set_status(token, status):
-    return api_post(token, "smart_plus/campaign/status/update/", {
+    """启停 GMV Max 计划。
+
+    注意：本计划是 PRODUCT GMV Max，不是 Smart+ 计划。
+    用 /smart_plus/campaign/status/update/ 会顶层 code=0 但实际不停投，
+    必须走通用 /campaign/status/update/ 并校验 data.error_list。
+    """
+    r = api_post(token, "campaign/status/update/", {
         "advertiser_id": ADVERTISER_ID,
         "campaign_ids": [CAMPAIGN_ID],
         "operation_status": status,
     })
+    data = r.get("data")
+    errs = (data or {}).get("error_list") if isinstance(data, dict) else None
+    if errs:
+        r = dict(r)
+        r["code"] = -2
+        r["message"] = "status update error_list: {}".format(str(errs)[:200])
+    return r
 
 
 def wait_status(token, want, tries=6, interval=5):
@@ -161,6 +174,38 @@ def send_alert(text):
     print("[告警待推送] 已写入 {}".format(os.path.basename(ALERT_FILE)))
 
 
+def auto_resume_next_day(token, daily_cap, dry):
+    """云端次日自动恢复（用户 2026-12-15 确认：熔断停投次日必须马上恢复）。
+
+    云端每次 GitHub Actions 是全新环境，无本地持久锁文件，故用报表数据判定：
+      - 昨日实际花费 >= 熔断线（日预算×2）→ 判定为「熔断停投」→ 自动恢复 ENABLE；
+      - 昨日花费未达熔断线 → 视为人工暂停/来源不明，保持停投，绝不误恢复。
+    这样能区分人工暂停（花费远低于 2 倍）与超预算熔断（花费达到 2 倍）。
+    返回 (是否恢复, 说明, action 标记)。
+    """
+    if daily_cap <= 0:
+        return False, "预算无效，不自动恢复", "skip_no_budget"
+    yesterday = (now_thai().date() - timedelta(days=1)).strftime("%Y-%m-%d")
+    try:
+        cost_y, _, _, _ = hourly_cost(token, yesterday)
+    except Exception as e:
+        return False, "昨日({})报表拉取失败，保守不自动恢复：{}".format(
+            yesterday, str(e)[:100]), "skip_report_error"
+    pause_line = daily_cap * PAUSE_RATIO
+    if cost_y + 0.01 < pause_line:
+        return False, ("昨日({})花费 {} 未达熔断线 {}，判定为人工暂停/来源不明，保持停投".format(
+            yesterday, money(cost_y), money(pause_line))), "skip_manual_or_unknown"
+    # 昨日花费达熔断线 → 熔断停投 → 次日自动恢复
+    if dry:
+        return False, "[DRY-RUN] 昨日花费 {} 达熔断线，将自动恢复".format(money(cost_y)), "resume_dry"
+    r = set_status(token, "ENABLE")
+    ok = wait_status(token, "ENABLE")
+    if ok:
+        return True, ("昨日({})花费 {} 达熔断线 {}，判定为熔断停投，已自动恢复 ENABLE".format(
+            yesterday, money(cost_y), money(pause_line))), "resume"
+    return False, "恢复请求已发（code={}）但状态验证未通过，请检查".format(r.get("code")), "resume_failed"
+
+
 def main():
     dry = os.environ.get("DRY_RUN", "false").lower() == "true"
     token = os.environ.get("TIKTOK_ACCESS_TOKEN", "")
@@ -177,8 +222,20 @@ def main():
         CAMPAIGN_ID, status, money(daily_cap), money(pause_line)))
 
     if status != "ENABLE":
-        print("[跳过] 计划非 ENABLE（{}），不巡检（幂等：可能本地已处理）".format(status))
-        print("ACTION=skip_disabled")
+        if status == "DISABLE":
+            resumed, why, action = auto_resume_next_day(token, daily_cap, dry)
+            print("[次日恢复检查] {} → {}".format(why, action))
+            if resumed:
+                send_alert("# GMV Max 云端守卫：次日已自动恢复投放\n\n"
+                           "- 计划：{}\n- {}\n- 新的一天有独立日预算，已恢复为 ENABLE 继续投放。\n"
+                           "- 说明：人工暂停（花费未达熔断线）不会被自动恢复。".format(
+                               CAMPAIGN_LABEL, why))
+                print("ACTION=resume")
+                return 0
+            print("ACTION={}".format(action))
+        else:
+            print("[跳过] 计划非 ENABLE（{}），不巡检（幂等：可能本地已处理）".format(status))
+            print("ACTION=skip_disabled")
         return 0
     if daily_cap <= 0:
         print("[失败] 后台未返回有效预算，不熔断以免误停")
@@ -215,7 +272,7 @@ def main():
             send_alert("# GMV Max 云端守卫：已熔断停投\n\n"
                        "- 计划：{}\n- 今日花费：{} / 后台预算 {}（{:.1f}%）\n"
                        "- 熔断线：{}（花超预算100%，即日预算×2）；预测日末（仅供参考）：{}\n- ROI：{:.2f}\n"
-                       "- 状态：已 DISABLE，本地与云端均不再自动恢复\n"
+                       "- 状态：已 DISABLE，今日不再恢复；次日巡检将自动恢复投放\n"
                        "- 说明：此告警由云端发出（本地可能离线）".format(
                            CAMPAIGN_LABEL, money(cost), money(daily_cap), spend_ratio,
                            money(pause_line), money(projected), roi))
